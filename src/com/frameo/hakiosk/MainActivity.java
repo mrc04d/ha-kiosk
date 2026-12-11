@@ -122,6 +122,7 @@ public class MainActivity extends Activity implements MiniServer.Callback {
     private WebView webView;
     private FrameLayout root;
     private TextView errorView;
+    private View overlayView;
     private MiniServer miniServer;
     private float appliedBrightness = -1f;
     private long lastTouchUptime = 0;
@@ -278,9 +279,20 @@ public class MainActivity extends Activity implements MiniServer.Callback {
     private void applyBrightness(float brightness) {
         if (appliedBrightness == brightness) return;
         appliedBrightness = brightness;
-        WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = brightness;
-        getWindow().setAttributes(lp);
+        // NOTE: this panel ignores both window and system brightness, so
+        // dimming uses a translucent black overlay instead (works
+        // everywhere; alpha = 100% - dim pct).
+        if (overlayView != null) {
+            if (brightness >= 0f) {
+                int alpha = Math.round((1f - brightness) * 255f);
+                if (alpha < 0) alpha = 0;
+                if (alpha > 255) alpha = 255;
+                overlayView.setBackgroundColor(Color.argb(alpha, 0, 0, 0));
+                overlayView.setVisibility(View.VISIBLE);
+            } else {
+                overlayView.setVisibility(View.GONE);
+            }
+        }
     }
 
     private void evaluateDim() {
@@ -487,7 +499,7 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         JSONObject o = new JSONObject();
         try {
             o.put("package", "com.frameo.hakiosk");
-            o.put("version", "2.40");
+            o.put("version", "2.41");
             o.put("cam_mode", prefs.getString(SettingsActivity.KEY_CAM_MODE, SettingsActivity.CAM_MODE_OFF));
             o.put("loaded_url", loadedUrl);
             o.put("saved_url", prefs.getString(SettingsActivity.KEY_URL, ""));
@@ -530,6 +542,13 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(errorView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlayView = new View(this);
+        overlayView.setBackgroundColor(Color.TRANSPARENT);
+        overlayView.setClickable(false);
+        overlayView.setFocusable(false);
+        overlayView.setVisibility(View.GONE);
+        root.addView(overlayView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 

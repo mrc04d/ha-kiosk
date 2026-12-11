@@ -40,6 +40,7 @@ public class NativeCamActivity extends Activity {
     private long lastTouchUptime = 0;
     private boolean longPressFired = false;
 
+    private View overlayView;
     private MediaPlayer[] players;
     private SurfaceHolder[] holders;
     private String[][] candidates;
@@ -114,7 +115,7 @@ public class NativeCamActivity extends Activity {
             msg.setPadding(48, 48, 48, 48);
             root.addView(msg, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            setContentView(root);
+            showContent(root);
             players = new MediaPlayer[0];
             holders = new SurfaceHolder[0];
             candidates = new String[0][];
@@ -187,7 +188,7 @@ public class NativeCamActivity extends Activity {
             }
             root.addView(row);
         }
-        setContentView(root);
+        showContent(root);
         Log.d(TAG, "layout built host=" + host + " cameras=" + names);
     }
 
@@ -277,9 +278,33 @@ public class NativeCamActivity extends Activity {
     private void applyBrightness(float brightness) {
         if (appliedBrightness == brightness) return;
         appliedBrightness = brightness;
-        WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = brightness;
-        getWindow().setAttributes(lp);
+        // Translucent black overlay (see MainActivity.applyBrightness).
+        if (overlayView != null) {
+            if (brightness >= 0f) {
+                int alpha = Math.round((1f - brightness) * 255f);
+                if (alpha < 0) alpha = 0;
+                if (alpha > 255) alpha = 255;
+                overlayView.setBackgroundColor(Color.argb(alpha, 0, 0, 0));
+                overlayView.setVisibility(View.VISIBLE);
+            } else {
+                overlayView.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void showContent(View content) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
+        frame.addView(content, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlayView = new View(this);
+        overlayView.setBackgroundColor(Color.TRANSPARENT);
+        overlayView.setClickable(false);
+        overlayView.setFocusable(false);
+        overlayView.setVisibility(View.GONE);
+        frame.addView(overlayView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(frame);
     }
 
     private void evaluateDim() {
