@@ -1,7 +1,15 @@
 package com.frameo.hakiosk;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.database.Cursor;
+import android.provider.Settings;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -123,6 +131,107 @@ public class MainActivity extends Activity implements MiniServer.Callback {
     private FrameLayout root;
     private TextView errorView;
     private View overlayView;
+    private long pendingDownloadId = -1L;
+    private final BroadcastReceiver installResultReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            int status = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS,
+                    android.content.pm.PackageInstaller.STATUS_FAILURE);
+            String msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            StringBuilder keysSb = new StringBuilder();
+            if (intent.getExtras() != null) {
+                for (String k : intent.getExtras().keySet()) keysSb.append(k).append(',');
+            }
+            Log.d("HaKioskUpdate", "install result status=" + status + " msg=" + msg
+                    + " keys=" + keysSb);
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                // PackageInstaller.EXTRA_INTENT is hidden in the compile stub; literal key:
+                Intent confirm = intent.getParcelableExtra("android.intent.extra.INTENT");
+                if (confirm != null) {
+                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(confirm);
+                        Log.d("HaKioskUpdate", "launched install confirmation");
+                    } catch (Exception e) {
+                        Log.d("HaKioskUpdate", "confirm launch failed: " + e.getMessage());
+                    }
+                }
+            }
+        }
+    };
+    private int downloadPollAttempts = 0;
+    private final Runnable downloadPollRunnable = new Runnable() {
+        @Override public void run() {
+            if (pendingDownloadId < 0) return;
+            try {
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                Cursor c = dm.query(new DownloadManager.Query().setFilterById(pendingDownloadId));
+                if (downloadPollAttempts < 4) {
+                    Log.d("HaKioskUpdate", "poll attempt=" + downloadPollAttempts
+                            + " id=" + pendingDownloadId + " rows=" + (c != null ? c.getCount() : -1));
+                }
+                if (c != null && c.moveToFirst()) {
+                    int idx = c.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                    int status = idx >= 0 ? c.getInt(idx) : -1;
+                    if (downloadPollAttempts < 4) {
+                        Log.d("HaKioskUpdate", "poll status=" + status);
+                    }
+                    c.close();
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        pendingDownloadId = -1L;
+                        java.io.File f = UpdateChecker.downloadedFile(MainActivity.this);
+                        Log.d("HaKioskUpdate", "download complete, file=" + f
+                                + " exists=" + (f != null && f.exists()));
+                        if (f != null && f.exists()) {
+                            try {
+                                UpdateChecker.installApk(MainActivity.this, f);
+                                Log.d("HaKioskUpdate", "install intent started");
+                            } catch (Exception e) {
+                                Log.d("HaKioskUpdate", "install intent failed: " + e.getMessage());
+                            }
+                        }
+                        return;
+                    }
+                    if (status == DownloadManager.STATUS_FAILED) {
+                        Log.d("HaKioskUpdate", "download FAILED");
+                        pendingDownloadId = -1L;
+                        return;
+                    }
+                } else if (c != null) {
+                    c.close();
+                }
+            } catch (Exception e) {
+                Log.d("HaKioskUpdate", "poll attempt=" + downloadPollAttempts + " failed: " + e.getMessage());
+            }
+            if (++downloadPollAttempts < 45) {
+                handler.postDelayed(this, 2000);
+            } else {
+                pendingDownloadId = -1L;
+            }
+        }
+    };
+    private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
+            Log.d("HaKioskUpdate", "broadcast received id=" + id + " pending=" + pendingDownloadId);
+            if (id < 0 || id != pendingDownloadId) return;
+            pendingDownloadId = -1L;
+            try {
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
+                if (c != null && c.moveToFirst()) {
+                    int idx = c.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                    int status = idx >= 0 ? c.getInt(idx) : -1;
+                    c.close();
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        java.io.File f = UpdateChecker.downloadedFile(MainActivity.this);
+                        if (f != null && f.exists()) UpdateChecker.installApk(MainActivity.this, f);
+                    }
+                }
+            } catch (Exception e) {
+                Log.d("HaKioskUpdate", "receiver failed: " + e.getMessage());
+            }
+        }
+    };
     private MiniServer miniServer;
     private float appliedBrightness = -1f;
     private long lastTouchUptime = 0;
@@ -499,7 +608,7 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         JSONObject o = new JSONObject();
         try {
             o.put("package", "com.frameo.hakiosk");
-            o.put("version", "2.41");
+            o.put("version", "2.42");
             o.put("cam_mode", prefs.getString(SettingsActivity.KEY_CAM_MODE, SettingsActivity.CAM_MODE_OFF));
             o.put("loaded_url", loadedUrl);
             o.put("saved_url", prefs.getString(SettingsActivity.KEY_URL, ""));
@@ -521,7 +630,15 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         miniServer = new MiniServer(this);
         miniServer.start();
         handler.post(dimCheckRunnable);
+        try {
+            registerReceiver(downloadReceiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+            registerReceiver(installResultReceiver, new IntentFilter(UpdateChecker.ACTION_INSTALL_RESULT));
+        } catch (Exception ignored) {
+        }
         showSetupPage = getIntent() != null && getIntent().getBooleanExtra("show_setup", false);
+        boolean forceUpdateCheck = getIntent() != null
+                && getIntent().getBooleanExtra("force_update_check", false);
+        scheduleUpdateCheck(forceUpdateCheck);
         String url = prefs.getString(SettingsActivity.KEY_URL, "").trim();
         currentUrl = url;
 
@@ -958,6 +1075,70 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         if (webView != null) webView.onPause();
     }
 
+    private void scheduleUpdateCheck(final boolean force) {
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                long now = System.currentTimeMillis();
+                long last = prefs.getLong(SettingsActivity.KEY_LAST_UPDATE_CHECK, 0L);
+                if (!force && last > 0 && now - last < 24L * 60 * 60 * 1000) return;
+                UpdateChecker.checkAsync(MainActivity.this, force, new UpdateChecker.Listener() {
+                    @Override public void onResult(String tag, String name, String body, String apkUrl) {
+                        prefs.edit().putLong(SettingsActivity.KEY_LAST_UPDATE_CHECK,
+                                System.currentTimeMillis()).apply();
+                        if (tag == null || apkUrl == null) return;
+                        String dismissed = prefs.getString(SettingsActivity.KEY_DISMISSED_UPDATE, "");
+                        if (tag.equals(dismissed)) return;
+                        if (NativeCamActivity.instance != null) return;
+                        showUpdateDialog(tag, name, body, apkUrl);
+                    }
+                });
+            }
+        }, 6000);
+    }
+
+    private void showUpdateDialog(final String tag, String name, String body, final String apkUrl) {
+        try {
+            String msg = body == null ? "" : body.trim();
+            if (msg.length() > 1500) msg = msg.substring(0, 1500) + "...";
+            boolean unknownSourcesOff = false;
+            try {
+                unknownSourcesOff = Settings.Global.getInt(getContentResolver(),
+                        "install_nonmarket_apps", 0) == 0;
+            } catch (Exception ignored) {
+            }
+            if (unknownSourcesOff) {
+                msg += "\n\nNote: if installing is blocked, enable \"Unknown sources\" "
+                        + "in Android Settings > Security first.";
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle(name + " available")
+                    .setMessage(msg.isEmpty() ? "A new HA Kiosk release is available." : msg)
+                    .setPositiveButton("Download and install", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface dialog, int which) {
+                            try {
+                                pendingDownloadId = UpdateChecker.downloadUpdate(MainActivity.this, apkUrl);
+                                downloadPollAttempts = 0;
+                                handler.post(downloadPollRunnable);
+                            } catch (Exception ignored) {
+                                pendingDownloadId = -1L;
+                            }
+                        }
+                    })
+                    .setNegativeButton("Later", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface dialog, int which) {
+                            prefs.edit().putString(SettingsActivity.KEY_DISMISSED_UPDATE, tag).apply();
+                        }
+                    })
+                    .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                        @Override public void onCancel(DialogInterface dialog) {
+                            prefs.edit().putString(SettingsActivity.KEY_DISMISSED_UPDATE, tag).apply();
+                        }
+                    })
+                    .show();
+        } catch (Exception ignored) {
+        }
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -965,6 +1146,8 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         if (intent != null && intent.getBooleanExtra("show_setup", false) && webView != null) {
             showSetupPage = true;
             webView.loadUrl(setupPageUrl());
+        } else if (intent != null && intent.getBooleanExtra("force_update_check", false)) {
+            scheduleUpdateCheck(true);
         }
     }
 
@@ -1053,9 +1236,15 @@ public class MainActivity extends Activity implements MiniServer.Callback {
     protected void onDestroy() {
         if (miniServer != null) miniServer.stop();
         unregisterNetworkCallbackOnce();
+        try {
+            unregisterReceiver(downloadReceiver);
+            unregisterReceiver(installResultReceiver);
+        } catch (Exception ignored) {
+        }
         handler.removeCallbacks(dimCheckRunnable);
         handler.removeCallbacks(redimRunnable);
         handler.removeCallbacks(retryRunnable);
+        handler.removeCallbacks(downloadPollRunnable);
         handler.removeCallbacks(periodicReloadRunnable);
         reloadScheduled = false;
         if (webView != null) {

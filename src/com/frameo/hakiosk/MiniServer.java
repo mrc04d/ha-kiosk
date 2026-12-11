@@ -429,7 +429,7 @@ public class MiniServer {
             result.put("capabilities", caps);
             JSONObject info = new JSONObject();
             info.put("name", "ha-kiosk");
-            info.put("version", "2.41");
+            info.put("version", "2.42");
             result.put("serverInfo", info);
             response.put("result", result);
             respond(socket, 200, response.toString());

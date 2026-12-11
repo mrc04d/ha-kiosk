@@ -53,6 +53,8 @@ public class SettingsActivity extends Activity {
     static final String CAM_MODE_NATIVE = "native";
     static final String KEY_CACHE_MODE = "cache_mode";
     static final String KEY_CUSTOM_JS = "custom_js";
+    static final String KEY_LAST_UPDATE_CHECK = "last_update_check";
+    static final String KEY_DISMISSED_UPDATE = "dismissed_update";
     static final String CACHE_DEFAULT = "default";
     static final String CACHE_NO_CACHE = "no-cache";
     static final String CACHE_ELSE_NETWORK = "cache-else-network";
