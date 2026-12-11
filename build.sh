@@ -37,6 +37,7 @@ javac --release 8 -cp "$ANDROID_JAR" -d build/classes \
     src/com/frameo/hakiosk/BootReceiver.java \
     src/com/frameo/hakiosk/MiniServer.java \
     src/com/frameo/hakiosk/NativeCamActivity.java \
+    src/com/frameo/hakiosk/UpdateChecker.java \
     src/io/nayuki/qrcodegen/QrCode.java \
     src/io/nayuki/qrcodegen/QrSegment.java \
     src/io/nayuki/qrcodegen/QrSegmentAdvanced.java \
