@@ -457,11 +457,29 @@ public class MainActivity extends Activity implements MiniServer.Callback {
             o.put("frigate_url", prefs.getString(SettingsActivity.KEY_FRIGATE_URL, ""));
             o.put("cameras", prefs.getString(SettingsActivity.KEY_CAMERAS, ""));
             o.put("cache_mode", prefs.getString(SettingsActivity.KEY_CACHE_MODE, SettingsActivity.CACHE_DEFAULT));
+            o.put("api_enabled", prefs.getBoolean(SettingsActivity.KEY_API_ENABLED, true));
             String cj = prefs.getString(SettingsActivity.KEY_CUSTOM_JS, "");
             o.put("custom_js", (cj == null || cj.trim().isEmpty()) ? JS_KIOSK_BODY : cj);
         } catch (Exception ignored) {
         }
         return o;
+    }
+
+    private void applyApiEnabled() {
+        boolean on = prefs.getBoolean(SettingsActivity.KEY_API_ENABLED, true);
+        if (on) {
+            if (miniServer == null) miniServer = new MiniServer(this);
+            miniServer.start();
+        } else if (miniServer != null) {
+            // Delay slightly so an in-flight settings response can flush
+            // before the listening socket closes.
+            final MiniServer server = miniServer;
+            handler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    server.stop();
+                }
+            }, 500);
+        }
     }
 
     @Override
@@ -559,6 +577,10 @@ public class MainActivity extends Activity implements MiniServer.Callback {
             e.putString(SettingsActivity.KEY_CACHE_MODE, m);
             changed[1] = true;
         }
+        if (patch.has("api_enabled")) {
+            e.putBoolean(SettingsActivity.KEY_API_ENABLED, patch.optBoolean("api_enabled", true));
+            changed[1] = true;
+        }
         if (patch.has("custom_js")) {
             String v = patch.optString("custom_js");
             if (v == null) v = "";
@@ -573,6 +595,7 @@ public class MainActivity extends Activity implements MiniServer.Callback {
                 if (webView != null) webView.setBackgroundColor(currentBackgroundColor());
                 applyKeepScreenOn();
                 evaluateDim();
+                applyApiEnabled();
                 if (changed[0]) {
                     currentUrl = prefs.getString(SettingsActivity.KEY_URL, "");
                     String eu = effectiveUrl();
@@ -608,7 +631,7 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         JSONObject o = new JSONObject();
         try {
             o.put("package", "com.frameo.hakiosk");
-            o.put("version", "2.43");
+            o.put("version", "2.44");
             o.put("cam_mode", prefs.getString(SettingsActivity.KEY_CAM_MODE, SettingsActivity.CAM_MODE_OFF));
             o.put("loaded_url", loadedUrl);
             o.put("saved_url", prefs.getString(SettingsActivity.KEY_URL, ""));
@@ -627,8 +650,10 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         prefs = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE);
         // Start the LAN server first so the web setup page is reachable
         // even on first run (no dashboard URL saved yet).
-        miniServer = new MiniServer(this);
-        miniServer.start();
+        if (prefs.getBoolean(SettingsActivity.KEY_API_ENABLED, true)) {
+            miniServer = new MiniServer(this);
+            miniServer.start();
+        }
         handler.post(dimCheckRunnable);
         try {
             registerReceiver(downloadReceiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
@@ -641,6 +666,13 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         scheduleUpdateCheck(forceUpdateCheck);
         String url = prefs.getString(SettingsActivity.KEY_URL, "").trim();
         currentUrl = url;
+        if (url.isEmpty() && !prefs.getBoolean(SettingsActivity.KEY_API_ENABLED, true)) {
+            // No dashboard URL and web setup is unavailable (API off):
+            // fall back to the native settings form.
+            startActivity(new Intent(this, SettingsActivity.class));
+            finish();
+            return;
+        }
 
         root = new FrameLayout(this);
         applyInitialBackground();
@@ -681,7 +713,8 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         if (isNativeMode()) {
             nativeLaunched = true;
             startActivity(new Intent(this, NativeCamActivity.class));
-        } else if (showSetupPage || url.isEmpty()) {
+        } else if ((showSetupPage || url.isEmpty())
+                && prefs.getBoolean(SettingsActivity.KEY_API_ENABLED, true)) {
             webView.loadUrl(setupPageUrl());
         } else {
             if (isNetworkConnected()) {
@@ -965,9 +998,10 @@ public class MainActivity extends Activity implements MiniServer.Callback {
 
     private String effectiveUrl() {
         String camMode = prefs.getString(SettingsActivity.KEY_CAM_MODE, SettingsActivity.CAM_MODE_OFF);
-        if (SettingsActivity.CAM_MODE_WEBRTC.equals(camMode)
+        if (prefs.getBoolean(SettingsActivity.KEY_API_ENABLED, true)
+                && (SettingsActivity.CAM_MODE_WEBRTC.equals(camMode)
                 || SettingsActivity.CAM_MODE_SNAPSHOT.equals(camMode)
-                || SettingsActivity.CAM_MODE_BIRDSEYE.equals(camMode)) {
+                || SettingsActivity.CAM_MODE_BIRDSEYE.equals(camMode))) {
             return "http://127.0.0.1:" + MiniServer.PORT + "/cam";
         }
         if (currentUrl == null) return null;

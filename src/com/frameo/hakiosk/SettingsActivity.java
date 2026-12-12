@@ -59,6 +59,7 @@ public class SettingsActivity extends Activity {
     static final String CAM_MODE_NATIVE = "native";
     static final String KEY_CACHE_MODE = "cache_mode";
     static final String KEY_CUSTOM_JS = "custom_js";
+    static final String KEY_API_ENABLED = "api_enabled";
     static final String KEY_LAST_UPDATE_CHECK = "last_update_check";
     static final String KEY_DISMISSED_UPDATE = "dismissed_update";
     static final String CACHE_DEFAULT = "default";
@@ -90,6 +91,7 @@ public class SettingsActivity extends Activity {
     private EditText frigateUrlField;
     private EditText camerasField;
     private EditText cacheModeField;
+    private CheckBox apiEnabledBox;
     private EditText customJsField;
 
     private int dp(int v) {
@@ -441,6 +443,7 @@ public class SettingsActivity extends Activity {
         col.addView(webSetupButton, webSetupBtnLp);
         webSetupButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                prefs.edit().putBoolean(KEY_API_ENABLED, true).apply();
                 Intent intent = new Intent(SettingsActivity.this, MainActivity.class);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 intent.putExtra("show_setup", true);
@@ -448,6 +451,20 @@ public class SettingsActivity extends Activity {
                 finish();
             }
         });
+
+        apiEnabledBox = new CheckBox(this);
+        apiEnabledBox.setText("LAN API/MCP server (includes web setup page and web camera modes)");
+        apiEnabledBox.setTextColor(Color.WHITE);
+        apiEnabledBox.setTextSize(16);
+        apiEnabledBox.setChecked(prefs.getBoolean(KEY_API_ENABLED, true));
+        LinearLayout.LayoutParams apiEnabledLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        apiEnabledLp.topMargin = dp(20);
+        col.addView(apiEnabledBox, apiEnabledLp);
+        TextView apiEnabledHint = label("Turn off to close port 8765 entirely. "
+                + "Re-enable here in native settings.", 13, Color.parseColor("#BDBDBD"));
+        col.addView(apiEnabledHint, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView apiLabel = label("LAN API/MCP token (blank = open on your home network)", 16, Color.WHITE);
         LinearLayout.LayoutParams apiLp = new LinearLayout.LayoutParams(
@@ -633,6 +650,7 @@ public class SettingsActivity extends Activity {
                 .putString(KEY_CAMERAS, cameras)
                 .putString(KEY_CACHE_MODE, cacheMode)
                 .putString(KEY_CUSTOM_JS, customJs)
+                .putBoolean(KEY_API_ENABLED, apiEnabledBox.isChecked())
                 .apply();
         Intent intent = new Intent(this, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

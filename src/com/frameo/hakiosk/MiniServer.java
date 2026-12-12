@@ -354,6 +354,8 @@ public class MiniServer {
             + "<label for='cameras'>Cameras (comma separated)</label><input type='text' id='cameras' placeholder='front_door,driveway,backyard'>\n"
             + "<h2>Advanced</h2>\n"
             + "<label for='cache_mode'>WebView cache mode</label><select id='cache_mode'><option value='default'>Default (normal caching)</option><option value='no-cache'>No cache (always network)</option><option value='cache-else-network'>Cache else network</option></select>\n"
+            + "<div class='chk'><input type='checkbox' id='api_enabled'><span>LAN API/MCP server (port 8765, incl. this page)</span></div>\n"
+            + "<div class='hint'>Turning this off closes the API/MCP port after saving - re-enable in the device's native settings (long-press dashboard).</div>\n"
             + "<div class='chk'><input type='checkbox' id='allow_media'><span>Allow camera/microphone in web pages</span></div>\n"
             + "<div class='chk'><input type='checkbox' id='debug_webview'><span>WebView remote debugging (diagnostics)</span></div>\n"
             + "<details id='customJsDetails'><summary>Kiosk JavaScript (built-in shown; edit if required, clear to reset)</summary>\n"
@@ -371,7 +373,7 @@ public class MiniServer {
             + "function fill(cfg){\n"
             + "  var ids=['url','bg_mode','bg_hex','reload_minutes','text_scale','dim_start','dim_end','awake_seconds','cam_mode','frigate_url','cameras','cache_mode','custom_js'];\n"
             + "  for(var i=0;i<ids.length;i++){var el=$(ids[i]);if(el&&cfg[ids[i]]!==undefined)el.value=cfg[ids[i]];}\n"
-            + "  var cbs=['keep_screen_on','hide_menus','center_content','allow_media','debug_webview','dim_enabled'];\n"
+            + "  var cbs=['keep_screen_on','hide_menus','center_content','allow_media','debug_webview','dim_enabled','api_enabled'];\n"
             + "  for(var j=0;j<cbs.length;j++){var c=$(cbs[j]);if(c)c.checked=!!cfg[cbs[j]];}\n"
             + "  var pct=(cfg.dim_pct!==undefined?cfg.dim_pct:20);$('dim_pct').value=pct;$('dim_pct_range').value=pct;$('dimPctOut').textContent=pct+'%';\n"
             + "  if(cfg.url){var a=$('openDash');a.href=cfg.url;a.style.display='inline';}\n"
@@ -381,7 +383,7 @@ public class MiniServer {
             + "  var o={};\n"
             + "  var ids=['url','bg_mode','bg_hex','dim_start','dim_end','cam_mode','frigate_url','cameras','cache_mode','custom_js'];\n"
             + "  for(var i=0;i<ids.length;i++)o[ids[i]]=$(ids[i]).value.trim();\n"
-            + "  var cbs=['keep_screen_on','hide_menus','center_content','allow_media','debug_webview','dim_enabled'];\n"
+            + "  var cbs=['keep_screen_on','hide_menus','center_content','allow_media','debug_webview','dim_enabled','api_enabled'];\n"
             + "  for(var j=0;j<cbs.length;j++)o[cbs[j]]=$(cbs[j]).checked;\n"
             + "  var nums=['reload_minutes','text_scale','dim_pct','awake_seconds'];\n"
             + "  for(var k=0;k<nums.length;k++){var v=parseInt($(nums[k]).value,10);if(!isNaN(v))o[nums[k]]=v;}\n"
@@ -433,7 +435,7 @@ public class MiniServer {
             result.put("capabilities", caps);
             JSONObject info = new JSONObject();
             info.put("name", "ha-kiosk");
-            info.put("version", "2.43");
+            info.put("version", "2.44");
             result.put("serverInfo", info);
             response.put("result", result);
             respond(socket, 200, response.toString());
@@ -542,6 +544,7 @@ public class MiniServer {
             props.put("frigate_url", schema("string", "Frigate base URL for camera modes, e.g. http://frigate.local:5000"));
             props.put("cameras", schema("string", "Comma-separated camera names for webrtc/snapshot modes, e.g. front_door,driveway,backyard"));
             props.put("cache_mode", schema("string", "WebView cache mode: default, no-cache (never use cache, always network) or cache-else-network"));
+            props.put("api_enabled", schema("boolean", "LAN API/MCP server on port 8765 (also serves the web setup page and web camera modes). Turn off to close the port entirely; re-enable in native settings"));
             props.put("custom_js", schema("string", "Kiosk JavaScript injected into the HA frontend (hide menus, fit/centre, background matching). Empty means the built-in script; setting it replaces the built-in entirely - it runs with HIDE, CENTER and TEXT_SCALE variables predefined. Max 32768 chars"));
         } catch (JSONException ignored) {
         }

@@ -178,6 +178,7 @@ exposed identically over the REST API and MCP tools.
 | `frigate_url` | string | (blank) | Frigate base URL for camera modes, e.g. `http://frigate.local:5000` |
 | `cameras` | string | (blank) | Comma-separated camera names for webrtc/snapshot/native modes, e.g. `front_door,driveway,backyard` |
 | `cache_mode` | `default` \| `no-cache` \| `cache-else-network` | `default` | WebView HTTP cache behaviour. `default` uses normal HTTP caching (fastest loads; Home Assistant assets are versioned and live data rides the websocket). `no-cache` never uses the cache - use it if the dashboard looks stale after a Home Assistant or card update that didn't bump a version. `cache-else-network` serves cache first. Changes reload the page |
+| `api_enabled` | boolean | `true` | LAN API/MCP server on port 8765 (also serves the web setup page and web camera modes). Turn off to close the port entirely; re-enable in native settings |
 | `custom_js` | string (JavaScript, max 32768 chars) | built-in script | Kiosk JavaScript injected into the HA frontend (menu hiding, fit/centre, background matching, pill/row sync). The built-in script is shown by default in the settings/web-setup editors; edit it only if required (e.g. your HA frontend or card DOM changed), or clear it to restore the built-in. Your version runs *instead of* the built-in, with `HIDE`, `CENTER` and `TEXT_SCALE` variables predefined. Invalid JS only disables these tweaks - the dashboard still loads |
 
 Notes:
