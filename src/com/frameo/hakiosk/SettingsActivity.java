@@ -11,11 +11,17 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -356,24 +362,47 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         customJsLp.topMargin = dp(20);
         col.addView(customJsLabel, customJsLp);
+
+        final Button customJsToggle = new Button(this);
+        customJsToggle.setText("Show built-in Kiosk JS");
+        col.addView(customJsToggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final LinearLayout customJsSection = new LinearLayout(this);
+        customJsSection.setOrientation(LinearLayout.VERTICAL);
         customJsField = new EditText(this);
         customJsField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         customJsField.setHint("Built-in kiosk JavaScript");
         customJsField.setMinLines(6);
         customJsField.setTypeface(android.graphics.Typeface.MONOSPACE);
         String storedCustomJs = prefs.getString(KEY_CUSTOM_JS, "");
-        customJsField.setText(storedCustomJs == null || storedCustomJs.trim().isEmpty()
-                ? MainActivity.JS_KIOSK_BODY : storedCustomJs);
+        if (storedCustomJs == null || storedCustomJs.trim().isEmpty()) storedCustomJs = MainActivity.JS_KIOSK_BODY;
+        customJsField.setText(storedCustomJs);
         customJsField.setTextColor(Color.WHITE);
-        col.addView(customJsField, new LinearLayout.LayoutParams(
+        customJsSection.addView(customJsField, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView customJsHint = label("This JavaScript hides HA menus/sidebar, fits and centres "
                 + "the dashboard and matches backgrounds. When changed it runs instead of the "
                 + "built-in code. Clearing the field restores the built-in. Invalid JS only "
                 + "disables these tweaks; the dashboard still loads.", 13,
                 Color.parseColor("#BDBDBD"));
-        col.addView(customJsHint, new LinearLayout.LayoutParams(
+        customJsSection.addView(customJsHint, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        boolean hasCustomJs = !storedCustomJs.trim().equals(MainActivity.JS_KIOSK_BODY.trim());
+        customJsSection.setVisibility(hasCustomJs ? View.VISIBLE : View.GONE);
+        customJsToggle.setText(hasCustomJs ? "Hide Kiosk JS" : "Show built-in Kiosk JS");
+        col.addView(customJsSection, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        customJsToggle.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean showing = customJsSection.getVisibility() == View.VISIBLE;
+                customJsSection.setVisibility(showing ? View.GONE : View.VISIBLE);
+                customJsToggle.setText(showing ? "Show built-in Kiosk JS" : "Hide Kiosk JS");
+            }
+        });
+
+
 
         TextView webSetupLabel = label("Web setup (configure from your phone)", 16, Color.WHITE);
         LinearLayout.LayoutParams webSetupLp = new LinearLayout.LayoutParams(
@@ -458,10 +487,72 @@ public class SettingsActivity extends Activity {
             });
         }
 
+        EditText[] doneFields = {urlField, bgField, intervalField, textScaleField,
+                dimStartField, dimEndField, awakeField, frigateUrlField, camerasField,
+                camModeField, cacheModeField};
+        for (EditText f : doneFields) applyDoneAction(f);
+
+        FrameLayout rootFrame = new FrameLayout(this);
+        rootFrame.setBackgroundColor(Color.parseColor("#212121"));
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.parseColor("#212121"));
         scroll.addView(col);
-        setContentView(scroll);
+        rootFrame.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Floating "Hide keyboard" button: only visible while the soft
+        // keyboard is up (visible window height shrinks with adjustResize),
+        // so there is always a tappable way to dismiss it on this panel.
+        final Button hideKbFloat = new Button(this);
+        hideKbFloat.setText("Hide keyboard");
+        FrameLayout.LayoutParams floatLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        floatLp.gravity = Gravity.BOTTOM | Gravity.END;
+        floatLp.setMargins(0, 0, dp(16), dp(16));
+        hideKbFloat.setLayoutParams(floatLp);
+        hideKbFloat.setVisibility(View.GONE);
+        hideKbFloat.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                View f = getCurrentFocus();
+                hideKeyboard(f != null ? f : v);
+            }
+        });
+        rootFrame.addView(hideKbFloat);
+        rootFrame.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            private int lastVisibleHeight = 0;
+            @Override public void onGlobalLayout() {
+                android.graphics.Rect r = new android.graphics.Rect();
+                rootFrame.getWindowVisibleDisplayFrame(r);
+                int visible = r.bottom - r.top;
+                if (lastVisibleHeight != 0 && Math.abs(visible - lastVisibleHeight) > 150) {
+                    hideKbFloat.setVisibility(visible < lastVisibleHeight ? View.VISIBLE : View.GONE);
+                }
+                lastVisibleHeight = visible;
+            }
+        });
+        setContentView(rootFrame);
+    }
+
+    private void hideKeyboard(View v) {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && v != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+            if (v != null) v.clearFocus();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void applyDoneAction(final EditText field) {
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        field.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    hideKeyboard(v);
+                    return true;
+                }
+                return false;
+            }
+        });
     }
 
     private void saveAndOpen() {

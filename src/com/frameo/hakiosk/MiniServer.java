@@ -322,6 +322,8 @@ public class MiniServer {
             + ".chk { display: flex; align-items: center; gap: 12px; font-size: 17px; margin: 14px 0; color: #eee; }\n"
             + ".chk input { width: 26px; height: 26px; }\n"
             + "textarea { width: 100%; font-size: 13px; font-family: ui-monospace, monospace; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #222; color: #fff; }\n"
+            + "details { margin: 12px 0; }\n"
+            + "summary { font-size: 17px; cursor: pointer; padding: 10px 0; color: #ccc; }\n"
             + "button { font-size: 18px; padding: 14px 18px; border-radius: 10px; border: 0; background: #2f7fd0; color: #fff; margin: 10px 8px 10px 0; }\n"
             + "button.secondary { background: #444; }\n"
             + "#msg { font-size: 16px; margin: 14px 0; min-height: 22px; }\n"
@@ -354,8 +356,9 @@ public class MiniServer {
             + "<label for='cache_mode'>WebView cache mode</label><select id='cache_mode'><option value='default'>Default (normal caching)</option><option value='no-cache'>No cache (always network)</option><option value='cache-else-network'>Cache else network</option></select>\n"
             + "<div class='chk'><input type='checkbox' id='allow_media'><span>Allow camera/microphone in web pages</span></div>\n"
             + "<div class='chk'><input type='checkbox' id='debug_webview'><span>WebView remote debugging (diagnostics)</span></div>\n"
-            + "<label for='custom_js'>Kiosk JavaScript (built-in shown; edit if required, clear to reset)</label><textarea id='custom_js' rows='10'></textarea>\n"
-            + "<div class='hint'>Runs instead of the built-in hide/fit/background script when changed. Variables HIDE, CENTER and TEXT_SCALE are predefined. Clearing restores the built-in.</div>\n"
+            + "<details id='customJsDetails'><summary>Kiosk JavaScript (built-in shown; edit if required, clear to reset)</summary>\n"
+            + "<textarea id='custom_js' rows='10'></textarea>\n"
+            + "<div class='hint'>Runs instead of the built-in hide/fit/background script when changed. Variables HIDE, CENTER and TEXT_SCALE are predefined. Clearing restores the built-in.</div></details>\n"
             + "<label for='api_token'>API token (only if set on device)</label><input type='password' id='api_token' placeholder='leave blank if none'>\n"
             + "<div class='hint'>If a token is set on the device, enter it here first so this page can load and save settings. It is kept only in this browser tab.</div>\n"
             + "<button id='saveBtn'>Save settings</button><button id='reloadBtn' class='secondary'>Reload dashboard</button><a id='openDash' href='#' style='display:none'><button class='secondary'>Open dashboard</button></a>\n"
@@ -372,6 +375,7 @@ public class MiniServer {
             + "  for(var j=0;j<cbs.length;j++){var c=$(cbs[j]);if(c)c.checked=!!cfg[cbs[j]];}\n"
             + "  var pct=(cfg.dim_pct!==undefined?cfg.dim_pct:20);$('dim_pct').value=pct;$('dim_pct_range').value=pct;$('dimPctOut').textContent=pct+'%';\n"
             + "  if(cfg.url){var a=$('openDash');a.href=cfg.url;a.style.display='inline';}\n"
+            + "  if(cfg.custom_js&&cfg.custom_js.length<10000){var det=$('customJsDetails');if(det)det.open=true;}\n"
             + "}\n"
             + "function gather(){\n"
             + "  var o={};\n"
@@ -429,7 +433,7 @@ public class MiniServer {
             result.put("capabilities", caps);
             JSONObject info = new JSONObject();
             info.put("name", "ha-kiosk");
-            info.put("version", "2.42");
+            info.put("version", "2.43");
             result.put("serverInfo", info);
             response.put("result", result);
             respond(socket, 200, response.toString());

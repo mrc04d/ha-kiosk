@@ -608,7 +608,7 @@ public class MainActivity extends Activity implements MiniServer.Callback {
         JSONObject o = new JSONObject();
         try {
             o.put("package", "com.frameo.hakiosk");
-            o.put("version", "2.42");
+            o.put("version", "2.43");
             o.put("cam_mode", prefs.getString(SettingsActivity.KEY_CAM_MODE, SettingsActivity.CAM_MODE_OFF));
             o.put("loaded_url", loadedUrl);
             o.put("saved_url", prefs.getString(SettingsActivity.KEY_URL, ""));
